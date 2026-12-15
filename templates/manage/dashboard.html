@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+{% block title %}Manage — Dashboard{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <h1>Management dashboard</h1>
+  {% include 'manage/_subnav.html' with active='dashboard' %}
+
+  <div class="grid grid-4" style="margin-bottom:24px">
+    <div class="stat"><div class="num">{{ summary.trees }}</div><div class="label">Trees</div></div>
+    <div class="stat"><div class="num">{{ summary.users }}</div><div class="label">Users</div></div>
+    <div class="stat"><div class="num">{{ summary.moderators }}</div><div class="label">Moderators</div></div>
+    <div class="stat"><div class="num">{{ summary.species }}</div><div class="label">Species</div></div>
+  </div>
+  <div class="grid grid-4" style="margin-bottom:24px">
+    <div class="stat"><div class="num" style="color:var(--color-orange)">{{ summary.open_requests }}</div><div class="label">Open requests</div></div>
+    <div class="stat"><div class="num" style="color:var(--color-yellow)">{{ summary.pending_replacements }}</div><div class="label">Pending replacements</div></div>
+    <div class="stat"><div class="num" style="color:var(--color-danger)">{{ summary.dead_trees }}</div><div class="label">Dead trees</div></div>
+  </div>
+
+  <div class="two-pane">
+    <section>
+      <h2 style="margin-top:0">Recent support requests</h2>
+      {% if recent_requests %}
+        <div class="card" style="padding:0">
+          <table class="table">
+            <thead><tr><th>From</th><th>Subject</th><th>Status</th><th>Created</th></tr></thead>
+            <tbody>
+              {% for r in recent_requests %}
+                <tr>
+                  <td>{{ r.sender_name }}</td>
+                  <td><a href="{% url 'manage_request_detail' r.id %}">{{ r.subject }}</a></td>
+                  <td><span class="badge badge-{{ r.status }}">{{ r.status }}</span></td>
+                  <td class="text-muted">{{ r.created_at }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}<p class="text-muted">No requests yet.</p>{% endif %}
+    </section>
+
+    <section>
+      <h2 style="margin-top:0">Pending replacements</h2>
+      {% if recent_replacements %}
+        <div class="card" style="padding:0">
+          <table class="table">
+            <thead><tr><th>Tree</th><th>Status</th><th>Created</th></tr></thead>
+            <tbody>
+              {% for r in recent_replacements %}
+                <tr>
+                  <td>{{ r.species_name }} (#{{ r.tree_id }})</td>
+                  <td><span class="badge badge-{{ r.status }}">{{ r.status }}</span></td>
+                  <td class="text-muted">{{ r.created_at }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}<p class="text-muted">No replacements yet.</p>{% endif %}
+    </section>
+  </div>
+
+  <section style="margin-top:24px">
+    <h2 style="margin-top:0">Recent monitoring</h2>
+    {% if recent_monitorings %}
+      <div class="card" style="padding:0">
+        <table class="table">
+          <thead><tr><th>Tree</th><th>Status</th><th>Moderator</th><th>Observed</th></tr></thead>
+          <tbody>
+            {% for m in recent_monitorings %}
+              <tr>
+                <td><a href="{% url 'manage_tree_detail' m.tree_id %}">{{ m.species_name }} (#{{ m.tree_id }})</a></td>
+                <td><span class="badge badge-{{ m.status }}">{{ m.status }}</span></td>
+                <td>{{ m.moderator_name }}</td>
+                <td class="text-muted">{{ m.observed_at }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}<p class="text-muted">No monitoring yet.</p>{% endif %}
+  </section>
+
+  <section style="margin-top:24px">
+    <h2 style="margin-top:0">Dead trees</h2>
+    {% if dead_trees %}
+      <div class="card" style="padding:0">
+        <table class="table">
+          <thead><tr><th>Species</th><th>District</th><th>Marked dead</th><th></th></tr></thead>
+          <tbody>
+            {% for t in dead_trees %}
+              <tr>
+                <td>{{ t.species_name }}</td>
+                <td>{{ t.district|default:"—" }}</td>
+                <td class="text-muted">{{ t.marked_dead_at }}</td>
+                <td class="right"><a class="btn btn-outline btn-sm"
+                  href="{% url 'manage_tree_detail' t.id %}">View</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}<p class="text-muted">No dead trees.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

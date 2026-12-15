@@ -1,0 +1,22 @@
+<nav class="subnav">
+  <a class="{% if active == 'dashboard' %}active{% endif %}"
+     href="{% url 'manage_dashboard' %}">Dashboard</a>
+  <a class="{% if active == 'trees' %}active{% endif %}"
+     href="{% url 'manage_trees' %}">Trees</a>
+  <a class="{% if active == 'monitoring' %}active{% endif %}"
+     href="{% url 'moderator_monitoring' %}">Monitoring</a>
+  <a class="{% if active == 'analytics' %}active{% endif %}"
+     href="{% url 'manage_analytics' %}">Analytics</a>
+  <a class="{% if active == 'requests' %}active{% endif %}"
+     href="{% url 'manage_requests' %}">Requests</a>
+  <a class="{% if active == 'replacements' %}active{% endif %}"
+     href="{% url 'replacement_list' %}">Replacements</a>
+  {% if user.role == 'admin' %}
+    <a class="{% if active == 'species' %}active{% endif %}"
+       href="{% url 'species_list' %}">Species</a>
+    <a class="{% if active == 'users' %}active{% endif %}"
+       href="{% url 'manage_users' %}">Users</a>
+  {% endif %}
+  <a class="{% if active == 'settings' %}active{% endif %}"
+     href="{% url 'manage_settings' %}">Settings</a>
+</nav>
