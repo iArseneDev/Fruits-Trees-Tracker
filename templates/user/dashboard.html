@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — FruitTracker{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <h1>My dashboard</h1>
+  {% include 'user/_subnav.html' with active='dashboard' %}
+
+  {# Notifications #}
+  {% if notifications %}
+    {% for n in notifications %}
+      <div class="alert {% if n.type == 'danger' %}alert-error{% elif n.type == 'warning' %}alert-warning{% else %}alert-info{% endif %}">
+        {{ n.text }}
+        <span class="text-muted" style="font-size:.78rem">· {{ n.created_at }}</span>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  {# Summary #}
+  <div class="grid grid-4" style="margin-bottom:24px">
+    <div class="stat"><div class="num">{{ summary.tree_count }}</div>
+      <div class="label">My trees</div></div>
+    <div class="stat"><div class="num" style="color:var(--color-green)">{{ summary.healthy }}</div>
+      <div class="label">Healthy</div></div>
+    <div class="stat"><div class="num" style="color:var(--color-orange)">{{ summary.sick }}</div>
+      <div class="label">Sick</div></div>
+    <div class="stat"><div class="num" style="color:var(--color-danger)">{{ summary.dead }}</div>
+      <div class="label">Dead</div></div>
+  </div>
+
+  <div class="grid grid-4" style="margin-bottom:24px">
+    <div class="stat"><div class="num" style="color:var(--color-muted)">{{ summary.unknown }}</div>
+      <div class="label">Unknown</div></div>
+    <div class="stat"><div class="num">{{ summary.harvesting_count }}</div>
+      <div class="label">Currently harvesting</div></div>
+  </div>
+
+  {# Recent monitorings #}
+  <section style="margin-bottom:32px">
+    <h2 style="margin-bottom:8px">Latest monitoring</h2>
+    {% if recent_monitorings %}
+      <div class="card" style="padding:0">
+        <table class="table">
+          <thead><tr>
+            <th>Tree</th><th>Status</th><th>Harvest</th>
+            <th>Observed</th><th>Suggestion</th>
+          </tr></thead>
+          <tbody>
+            {% for m in recent_monitorings %}
+              <tr>
+                <td><a href="{% url 'tree_detail' m.tree_id %}">{{ m.species_name }}</a></td>
+                <td><span class="badge badge-{{ m.status }}">{{ m.status }}</span></td>
+                <td>{{ m.harvest_range }}</td>
+                <td class="text-muted">{{ m.observed_at }}</td>
+                <td>{{ m.suggestion|default:"—" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="text-muted">No monitoring records yet.</p>
+    {% endif %}
+  </section>
+
+  {# Recent trees #}
+  <section>
+    <h2 style="margin-bottom:8px">My recent trees</h2>
+    {% if recent_trees %}
+      <div class="grid grid-4">
+        {% for t in recent_trees %}
+          <a class="tree-card" href="{% url 'tree_detail' t.id %}">
+            {% if t.photo_url %}<img src="{{ t.photo_url }}" alt="">
+            {% else %}<div class="placeholder">🌳</div>{% endif %}
+            <div class="body">
+              <div class="species">{{ t.species_name }}</div>
+              <span class="badge badge-{{ t.health_status }}">{{ t.health_status }}</span>
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-muted">No trees yet. <a href="{% url 'tree_add' %}">Add one →</a></p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

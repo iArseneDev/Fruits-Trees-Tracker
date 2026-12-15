@@ -1,0 +1,175 @@
+{% extends 'base.html' %}
+{% block title %}Map — FruitTracker{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:16px">
+  <h1>Fruit trees map</h1>
+
+  <div class="map-layout">
+    <div>
+      <div id="map"></div>
+    </div>
+
+    <aside>
+      <div class="card">
+        <h3 style="margin-top:0">Filter by species</h3>
+        <div id="species-filter">
+          <div class="filter-row">
+            <input type="checkbox" class="species-filter-cb" value="all" checked>
+            <label style="margin:0"><strong>All species</strong></label>
+          </div>
+          {% for s in species_list %}
+            <div class="filter-row">
+              <input type="checkbox" class="species-filter-cb" value="{{ s.id }}" checked>
+              {% if s.icon_url %}<img src="{{ s.icon_url }}" alt="" width="20" height="20">{% endif %}
+              <label style="margin:0">{{ s.name }}</label>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h3 style="margin-top:0">Legend</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <span class="badge badge-healthy">Healthy</span>
+          <span class="badge badge-sick">Sick</span>
+          <span class="badge badge-dead">Dead</span>
+          <span class="badge badge-unknown">Unknown</span>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h3 style="margin-top:0">Quick stats</h3>
+        <div><strong>{{ quick_stats.total_trees }}</strong> trees recorded</div>
+
+        {% if quick_stats.by_species %}
+          <h4 style="margin:12px 0 4px">By species</h4>
+          <ul style="margin:0;padding-left:18px;font-size:.9rem">
+            {% for row in quick_stats.by_species %}
+              <li>{{ row.species_name }}: {{ row.count }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+
+        {% if quick_stats.by_province %}
+          <h4 style="margin:12px 0 4px">By province</h4>
+          <ul style="margin:0;padding-left:18px;font-size:.9rem">
+            {% for row in quick_stats.by_province %}
+              <li>{{ row.name }}: {{ row.count }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function () {
+  const HEALTH_COLORS = {
+    healthy: '#2E7D32',
+    sick:    '#EF6C00',
+    dead:    '#C62828',
+    unknown: '#6B6B6B'
+  };
+
+  const treesUrl = "{{ api_trees_url }}";
+  const center   = [{{ map_center.lat }}, {{ map_center.lng }}];
+
+  const map = L.map('map').setView(center, 9);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  const allMarkers = [];
+
+  function makeMarker(tree) {
+    const color = HEALTH_COLORS[tree.health_status] || HEALTH_COLORS.unknown;
+    const marker = L.circleMarker([tree.lat, tree.lng], {
+      radius: 6,
+      color: '#fff',
+      weight: 2,
+      fillColor: color,
+      fillOpacity: 0.9
+    });
+
+    const popup = [
+      '<div style="min-width:150px">',
+      '<strong>' + tree.species_name + '</strong><br>',
+      '<span style="color:' + color + '">' + tree.health_status + '</span>',
+      tree.photo_url
+        ? '<br><img src="' + tree.photo_url + '" alt="" style="max-width:140px;border-radius:4px;margin-top:4px">'
+        : '',
+      '</div>'
+    ].join('');
+
+    marker.bindPopup(popup);
+    marker._speciesId = String(tree.species_id);
+    return marker;
+  }
+
+  function applyFilter() {
+    const selected = new Set();
+    document.querySelectorAll('.species-filter-cb').forEach(function (cb) {
+      if (cb.checked) selected.add(cb.value);
+    });
+    const showAll = selected.has('all');
+
+    allMarkers.forEach(function (m) {
+      const visible = showAll || selected.has(m._speciesId);
+      if (visible && !map.hasLayer(m)) map.addLayer(m);
+      if (!visible && map.hasLayer(m)) map.removeLayer(m);
+    });
+  }
+
+  // Filter behaviour:
+  //   - clicking "All species" on  → check every species
+  //   - toggling any species       → uncheck "All species"
+  document.querySelectorAll('.species-filter-cb').forEach(function (cb) {
+    cb.addEventListener('change', function () {
+      const allCb = document.querySelector('.species-filter-cb[value="all"]');
+      if (cb.value === 'all') {
+        if (cb.checked) {
+          document.querySelectorAll('.species-filter-cb').forEach(function (x) { x.checked = true; });
+        }
+      } else if (allCb) {
+        allCb.checked = false;
+      }
+      applyFilter();
+    });
+  });
+
+  // Load markers
+  fetch(treesUrl)
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      const trees = data.trees || [];
+      trees.forEach(function (t) {
+        const m = makeMarker(t);
+        m.addTo(map);
+        allMarkers.push(m);
+      });
+
+      if (allMarkers.length === 1) {
+        map.setView(allMarkers[0].getLatLng(), 13);
+      } else if (allMarkers.length > 1) {
+        map.fitBounds(L.featureGroup(allMarkers).getBounds().pad(0.1));
+      }
+    })
+    .catch(function (err) {
+      console.error('Failed to load trees:', err);
+    });
+})();
+</script>
+{% endblock %}

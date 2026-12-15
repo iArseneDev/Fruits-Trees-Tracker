@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}FruitTracker — Home{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="container">
+    <h1>Track fruit trees across Rwanda</h1>
+    <p>Record, monitor and map fruit trees — from farmers to homes.</p>
+    {% if is_authenticated %}
+      {% if user_role == 'admin' or user_role == 'moderator' %}
+        <a class="btn btn-light" href="{% url 'manage_dashboard' %}">Go to dashboard</a>
+      {% else %}
+        <a class="btn btn-light" href="{% url 'user_dashboard' %}">Go to dashboard</a>
+      {% endif %}
+      <a class="btn btn-outline-light" href="{% url 'public_map' %}">View map</a>
+    {% else %}
+      <a class="btn btn-light" href="{% url 'signup' %}">Get started</a>
+      <a class="btn btn-outline-light" href="{% url 'public_map' %}">View map</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="grid grid-4">
+      <div class="stat"><div class="num">{{ stats.total_trees }}</div><div class="label">Trees recorded</div></div>
+      <div class="stat"><div class="num">{{ stats.total_species }}</div><div class="label">Fruit species</div></div>
+      <div class="stat"><div class="num">{{ stats.total_users }}</div><div class="label">Registered users</div></div>
+      <div class="stat"><div class="num">{{ stats.total_sectors }}</div><div class="label">Sectors covered</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <h2>Featured species</h2>
+    {% if featured_species %}
+      <div class="grid grid-4">
+        {% for s in featured_species %}
+          <div class="card" style="display:flex;align-items:center;gap:10px">
+            {% if s.icon_url %}
+              <img src="{{ s.icon_url }}" alt="" width="36" height="36">
+            {% else %}
+              <span style="font-size:1.6rem">🌳</span>
+            {% endif %}
+            <strong>{{ s.name }}</strong>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-muted">No species added yet.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <h2>Recently added trees</h2>
+    {% if recent_trees %}
+      <div class="grid grid-4">
+        {% for t in recent_trees %}
+          <div class="tree-card">
+            {% if t.photo_url %}
+              <img src="{{ t.photo_url }}" alt="{{ t.species_name }}">
+            {% else %}
+              <div class="placeholder">🌳</div>
+            {% endif %}
+            <div class="body">
+              <div class="species">{{ t.species_name }}</div>
+              <div class="district">{{ t.district|default:"—" }}</div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-muted">No trees recorded yet.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

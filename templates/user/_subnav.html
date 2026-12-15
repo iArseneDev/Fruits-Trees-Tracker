@@ -1,0 +1,14 @@
+<nav class="subnav">
+  <a class="{% if active == 'dashboard' %}active{% endif %}"
+     href="{% url 'user_dashboard' %}">Dashboard</a>
+  <a class="{% if active == 'trees' %}active{% endif %}"
+     href="{% url 'user_trees' %}">My trees</a>
+  <a class="{% if active == 'monitoring' %}active{% endif %}"
+     href="{% url 'user_monitoring' %}">Monitoring</a>
+  <a class="{% if active == 'analytics' %}active{% endif %}"
+     href="{% url 'user_analytics' %}">Analytics</a>
+  <a class="{% if active == 'settings' %}active{% endif %}"
+     href="{% url 'user_settings' %}">Settings</a>
+  <a class="{% if active == 'help' %}active{% endif %}"
+     href="{% url 'user_help' %}">Help</a>
+</nav>

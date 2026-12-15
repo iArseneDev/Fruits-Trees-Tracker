@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Sign up — FruitTracker{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width:560px;padding:40px 16px">
+  <h1>Create account</h1>
+
+  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+
+    {# Expected fields per CONTRACT.md §5.2:
+       full_name, email, phone, password1, password2,
+       user_type, province, district, sector, cell #}
+    {% for field in form %}
+      <div class="form-group">
+        {{ field.label_tag }}
+        {{ field }}
+        {% if field.errors %}
+          <ul class="errorlist">{% for e in field.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if field.help_text %}<div class="helptext">{{ field.help_text }}</div>{% endif %}
+      </div>
+    {% endfor %}
+
+    <button type="submit" class="btn btn-primary" style="width:100%">Sign up</button>
+  </form>
+
+  <p class="text-muted" style="text-align:center;margin-top:16px">
+    Already have an account? <a href="{% url 'login' %}">Login</a>
+  </p>
+</div>
+{% endblock %}
