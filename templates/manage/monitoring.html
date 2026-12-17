@@ -1,0 +1,308 @@
+{% extends 'base.html' %}
+{% block title %}Monitoring — Manage{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <h1>Field monitoring</h1>
+  {% include 'manage/_subnav.html' with active='monitoring' %}
+
+  <div class="map-layout">
+    <div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <button class="btn btn-outline btn-sm" id="btn-gps">📍 Refresh nearby</button>
+        <span id="gps-status" class="text-muted" style="font-size:.85rem;align-self:center"></span>
+      </div>
+      <div id="map"></div>
+    </div>
+
+    <aside>
+      <div class="card" style="margin-bottom:16px">
+        <h3 style="margin-top:0">Nearby trees</h3>
+        <ul class="list-clickable" id="nearby-list">
+          {% for t in nearby_trees %}
+            <li class="list-row" data-tree-id="{{ t.id }}" data-lat="{{ t.lat }}" data-lng="{{ t.lng }}">
+              <div>
+                <strong>{{ t.species_name }}</strong>
+                <div class="meta">
+                  {{ t.distance_m|floatformat:0 }} m ·
+                  {{ t.owner_name|default:"—" }}
+                </div>
+              </div>
+              <span class="badge badge-{{ t.health_status }}">{{ t.health_status }}</span>
+            </li>
+          {% empty %}
+            <li class="text-muted" style="padding:10px 0">No trees nearby yet.</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div class="card" id="monitor-panel" style="display:none;margin-bottom:16px">
+        <h3 style="margin-top:0">Record monitoring</h3>
+        <p class="text-muted" style="font-size:.85rem">
+          Tree: <strong id="selected-tree-label"></strong>
+        </p>
+        <form id="monitor-form">
+          <div class="form-group">
+            <label>Status</label>
+            <select name="status">
+              <option value="healthy">Healthy</option>
+              <option value="sick">Sick</option>
+              <option value="dead">Dead</option>
+              <option value="unknown">Unknown</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Harvest range</label>
+            <select name="harvest_range">
+              <option value="none">Not yet harvesting</option>
+              <option value="0-50">0 – 50</option>
+              <option value="50-100">50 – 100</option>
+              <option value="100-200">100 – 200</option>
+              <option value="200-500">200 – 500</option>
+              <option value="500+">500+</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Suggestion</label>
+            <textarea name="suggestion" placeholder="What the owner should do…"></textarea>
+          </div>
+          <div class="form-group">
+            <label>Note</label>
+            <textarea name="note"></textarea>
+          </div>
+          <div id="monitor-status" class="alert" style="display:none"></div>
+          <button type="submit" class="btn btn-primary btn-sm">Save record</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-monitor">Cancel</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">Recent records</h3>
+        {% if recent_records %}
+          <ul class="list-clickable" id="recent-list">
+            {% for r in recent_records %}
+              <li class="list-row" style="cursor:default">
+                <div>
+                  <strong>{{ r.species_name }}</strong>
+                  <div class="meta">#{{ r.tree_id }} · {{ r.observed_at }}</div>
+                </div>
+                <span class="badge badge-{{ r.status }}">{{ r.status }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}<p class="text-muted" style="font-size:.85rem">No records yet.</p>{% endif %}
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function () {
+  const nearbyUrl = "{{ api_nearby_trees_url }}";
+  const addUrl    = "{{ api_monitoring_add_url }}";
+  const mapCenter = [{{ map_center.lat }}, {{ map_center.lng }}];
+
+  const HEALTH_COLORS = {
+    healthy: '#2E7D32', sick: '#EF6C00', dead: '#C62828', unknown: '#6B6B6B'
+  };
+
+  const map = L.map('map').setView(mapCenter, 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  // Moderator position marker
+  let posMarker = null;
+
+  const nearbyList = document.getElementById('nearby-list');
+  const panel = document.getElementById('monitor-panel');
+  const panelLabel = document.getElementById('selected-tree-label');
+  const panelForm = document.getElementById('monitor-form');
+  const panelStatus = document.getElementById('monitor-status');
+  const gpsStatus = document.getElementById('gps-status');
+
+  const markersByTreeId = {};
+  let selectedTreeId = null;
+
+  function renderNearby(trees) {
+    // Remove old markers
+    Object.values(markersByTreeId).forEach(function (m) { map.removeLayer(m); });
+    Object.keys(markersByTreeId).forEach(function (k) { delete markersByTreeId[k]; });
+
+    // Rebuild list
+    if (!trees || !trees.length) {
+      nearbyList.innerHTML = '<li class="text-muted" style="padding:10px 0">No trees nearby.</li>';
+      return;
+    }
+    nearbyList.innerHTML = '';
+
+    trees.forEach(function (t) {
+      const color = HEALTH_COLORS[t.health_status] || HEALTH_COLORS.unknown;
+
+      const marker = L.circleMarker([t.lat, t.lng], {
+        radius: 7, color: '#fff', weight: 2,
+        fillColor: color, fillOpacity: 0.9
+      }).addTo(map);
+      marker.bindPopup(
+        '<strong>' + t.species_name + '</strong><br>' +
+        t.owner_name + '<br>' +
+        t.distance_m.toFixed(0) + ' m away'
+      );
+      marker.on('click', function () { selectTree(t); });
+      markersByTreeId[t.id] = marker;
+
+      const li = document.createElement('li');
+      li.className = 'list-row';
+      li.dataset.treeId = t.id;
+      li.innerHTML =
+        '<div><strong>' + t.species_name + '</strong>' +
+        '<div class="meta">' + t.distance_m.toFixed(0) + ' m · ' +
+        (t.owner_name || '—') + '</div></div>' +
+        '<span class="badge badge-' + t.health_status + '">' + t.health_status + '</span>';
+      li.addEventListener('click', function () { selectTree(t); });
+      nearbyList.appendChild(li);
+    });
+
+    // Fit to markers
+    const latlngs = trees.map(function (t) { return [t.lat, t.lng]; });
+    if (latlngs.length) {
+      map.fitBounds(L.latLngBounds(latlngs).pad(0.15));
+    }
+  }
+
+  function selectTree(t) {
+    selectedTreeId = t.id;
+    panelLabel.textContent = t.species_name + ' (#' + t.id + ')';
+    panel.style.display = 'block';
+    panelStatus.style.display = 'none';
+    panelForm.reset();
+
+    // Highlight row
+    nearbyList.querySelectorAll('.list-row').forEach(function (el) {
+      el.classList.toggle('selected', String(el.dataset.treeId) === String(t.id));
+    });
+
+    // Pan map to tree
+    map.setView([t.lat, t.lng], Math.max(map.getZoom(), 16));
+  }
+
+  document.getElementById('btn-cancel-monitor').addEventListener('click', function () {
+    panel.style.display = 'none';
+    selectedTreeId = null;
+    nearbyList.querySelectorAll('.list-row').forEach(function (el) {
+      el.classList.remove('selected');
+    });
+  });
+
+  panelForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!selectedTreeId) return;
+    const fd = new FormData(panelForm);
+    const payload = {
+      tree_id: selectedTreeId,
+      status: fd.get('status'),
+      harvest_range: fd.get('harvest_range'),
+      suggestion: fd.get('suggestion') || '',
+      note: fd.get('note') || ''
+    };
+    panelStatus.className = 'alert alert-info';
+    panelStatus.style.display = 'block';
+    panelStatus.textContent = 'Saving…';
+
+    fetch(addUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': getCookie('csrftoken')
+      },
+      body: JSON.stringify(payload)
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (data.ok) {
+        panelStatus.className = 'alert alert-success';
+        panelStatus.textContent = '✓ Record saved.';
+        setTimeout(function () { location.reload(); }, 700);
+      } else {
+        panelStatus.className = 'alert alert-error';
+        panelStatus.textContent = 'Error: ' + JSON.stringify(data.errors || {});
+      }
+    })
+    .catch(function () {
+      panelStatus.className = 'alert alert-error';
+      panelStatus.textContent = 'Network error.';
+    });
+  });
+
+  function fetchNearby(lat, lng) {
+    gpsStatus.textContent = 'Loading nearby trees…';
+    fetch(nearbyUrl + '?lat=' + lat + '&lng=' + lng + '&radius=50')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        renderNearby(data.trees || data.nearby_trees || []);
+        gpsStatus.textContent = 'Updated.';
+      })
+      .catch(function () {
+        gpsStatus.textContent = 'Failed to load nearby trees.';
+      });
+  }
+
+  function locate() {
+    if (!navigator.geolocation) {
+      gpsStatus.textContent = 'Geolocation not supported.';
+      return;
+    }
+    gpsStatus.textContent = 'Locating…';
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        const lat = pos.coords.latitude, lng = pos.coords.longitude;
+        map.setView([lat, lng], 15);
+        if (posMarker) map.removeLayer(posMarker);
+        posMarker = L.circleMarker([lat, lng], {
+          radius: 9, color: '#fff', weight: 3,
+          fillColor: '#1565C0', fillOpacity: 1
+        }).addTo(map).bindPopup('You are here');
+        fetchNearby(lat, lng);
+      },
+      function (err) {
+        gpsStatus.textContent = 'Location denied — using default center.';
+        fetchNearby(mapCenter[0], mapCenter[1]);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  document.getElementById('btn-gps').addEventListener('click', locate);
+
+  // Auto-locate on load
+  locate();
+
+  // Wire up initial list clicks too (pre-rendered from context)
+  nearbyList.querySelectorAll('.list-row').forEach(function (el) {
+    el.addEventListener('click', function () {
+      const tid = el.dataset.treeId;
+      const lat = parseFloat(el.dataset.lat);
+      const lng = parseFloat(el.dataset.lng);
+      selectTree({
+        id: tid, lat: lat, lng: lng,
+        species_name: el.querySelector('strong').textContent
+      });
+    });
+  });
+
+  function getCookie(name) {
+    var v = document.cookie.match('(^|;) ?' + name + '=([^;]*)(;|$)');
+    return v ? v[2] : '';
+  }
+})();
+</script>
+{% endblock %}

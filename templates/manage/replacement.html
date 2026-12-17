@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}Manage — Replacements{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <h1>Replacement requests</h1>
+  {% include 'manage/_subnav.html' with active='replacements' %}
+
+  {% if requests %}
+    <div class="card" style="padding:0;margin-bottom:24px">
+      <table class="table">
+        <thead><tr>
+          <th>Tree</th><th>Requested by</th><th>Status</th>
+          <th>Reason</th><th>Created</th><th></th>
+        </tr></thead>
+        <tbody>
+          {% for r in requests %}
+            <tr>
+              <td>{{ r.species_name }} (#{{ r.tree_id }})</td>
+              <td>{{ r.requested_by_name|default:"—" }}</td>
+              <td><span class="badge badge-{{ r.status }}">{{ r.status }}</span></td>
+              <td>{{ r.reason|default:"—" }}</td>
+              <td class="text-muted">{{ r.created_at }}</td>
+              <td class="right">
+                <a class="btn btn-outline btn-sm"
+                   href="{% url 'manage_tree_detail' r.tree_id %}">View tree</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted">No replacement requests yet.</p>
+  {% endif %}
+
+  {# Optional create-new section — see Backend note §4 #}
+  {% if form %}
+    <div class="card" style="max-width:620px">
+      <h3 style="margin-top:0">New replacement request</h3>
+      <p class="helptext">Typical flow is from a tree's detail page — but you can also start one here.</p>
+      <form method="post" action="{% url 'replacement_list' %}" novalidate>
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="form-group">
+            {{ field.label_tag }}
+            {{ field }}
+            {% if field.errors %}
+              <ul class="errorlist">{% for e in field.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% endif %}
+          </div>
+        {% endfor %}
+        <button class="btn btn-primary">Submit request</button>
+      </form>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% block title %}Monitoring — FruitTracker{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <h1>Monitoring</h1>
+  {% include 'user/_subnav.html' with active='monitoring' %}
+
+  <section style="margin-bottom:32px">
+    <h2 style="margin-bottom:8px">My trees</h2>
+    {% if trees %}
+      <div class="card" style="padding:0">
+        <table class="table">
+          <thead><tr>
+            <th>Species</th><th>Health</th><th>Harvest</th><th>Last monitored</th><th></th>
+          </tr></thead>
+          <tbody>
+            {% for t in trees %}
+              <tr>
+                <td><strong>{{ t.species_name }}</strong></td>
+                <td><span class="badge badge-{{ t.health_status }}">{{ t.health_status }}</span></td>
+                <td>{{ t.harvest_range }}</td>
+                <td class="text-muted">{{ t.last_monitored_at|default:"—" }}</td>
+                <td class="right">
+                  <a class="btn btn-outline btn-sm"
+                     href="{% url 'tree_detail' t.id %}">View</a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="text-muted">You have no trees yet.</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2 style="margin-bottom:8px">Timeline</h2>
+    {% if timeline %}
+      <ul class="timeline">
+        {% for r in timeline %}
+          <li class="h-{{ r.status }}">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <strong>{{ r.species_name }}</strong>
+              <span class="badge badge-{{ r.status }}">{{ r.status }}</span>
+              <span class="text-muted" style="font-size:.85rem">
+                Harvest: {{ r.harvest_range }}</span>
+            </div>
+            <div class="meta">{{ r.observed_at }}</div>
+            {% if r.suggestion %}
+              <p style="margin:4px 0 0;font-size:.9rem">💡 {{ r.suggestion }}</p>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-muted">No monitoring records yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

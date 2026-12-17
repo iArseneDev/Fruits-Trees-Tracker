@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block title %}New replacement — Manage{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px;max-width:620px">
+  <a href="{% url 'replacement_list' %}" class="text-muted" style="font-size:.9rem">&larr; Back to replacements</a>
+  {% include 'manage/_subnav.html' with active='replacements' %}
+  <h1>Request replacement</h1>
+  <p class="text-muted" style="margin-top:0">
+    For tree <strong>#{{ form.tree.value }}</strong>.
+  </p>
+
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% for field in form %}
+      {% if field.name == 'tree' %}
+        {# hidden per contract comment #}
+        {{ field }}
+      {% else %}
+        <div class="form-group">
+          {{ field.label_tag }}
+          {{ field }}
+          {% if field.errors %}
+            <ul class="errorlist">{% for e in field.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endfor %}
+    <button class="btn btn-primary">Submit request</button>
+    <a class="btn btn-outline" href="{% url 'replacement_list' %}">Cancel</a>
+  </form>
+</div>
+{% endblock %}
