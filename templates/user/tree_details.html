@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+{% block title %}{{ tree.species_name }} — FruitTracker{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <a href="{% url 'user_trees' %}" class="text-muted"
+     style="font-size:.9rem">&larr; Back to my trees</a>
+  <h1 style="margin:6px 0 4px">{{ tree.species_name }}</h1>
+  <span class="badge badge-{{ tree.health_status }}">{{ tree.health_status }}</span>
+  {% if tree.is_dead %}<span class="badge badge-dead">dead</span>{% endif %}
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px">
+    <div>
+      {% if tree.photo_url %}
+        <img src="{{ tree.photo_url }}" alt=""
+             style="width:100%;border-radius:var(--radius);border:1px solid var(--border)">
+      {% else %}
+        <div style="width:100%;height:240px;background:#F5F5F5;border-radius:var(--radius);
+                    display:flex;align-items:center;justify-content:center;font-size:3rem">🌳</div>
+      {% endif %}
+      <div id="mini-map" class="map-mini" style="margin-top:12px"></div>
+    </div>
+
+    <div>
+      <dl class="kv">
+        <div><dt>Owner</dt><dd>{{ tree.owner_name }}</dd></div>
+        <div><dt>Planted</dt><dd>{{ tree.planted_at|default:"—" }}</dd></div>
+        <div><dt>Latitude</dt><dd>{{ tree.lat }}</dd></div>
+        <div><dt>Longitude</dt><dd>{{ tree.lng }}</dd></div>
+        <div><dt>Province</dt><dd>{{ tree.province|default:"—" }}</dd></div>
+        <div><dt>District</dt><dd>{{ tree.district|default:"—" }}</dd></div>
+        <div><dt>Sector</dt><dd>{{ tree.sector|default:"—" }}</dd></div>
+        <div><dt>Cell</dt><dd>{{ tree.cell|default:"—" }}</dd></div>
+        <div><dt>Recorded</dt><dd>{{ tree.created_at }}</dd></div>
+      </dl>
+
+      {% if can_request_replacement %}
+        <a class="btn btn-accent" style="margin-top:12px"
+           href="{% url 'replacement_new' tree.id %}">Request replacement</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {# Replacement requests #}
+  {% if replacement_requests %}
+    <section style="margin-top:32px">
+      <h2 style="margin-bottom:8px">Replacement requests</h2>
+      <div class="card" style="padding:0">
+        <table class="table">
+          <thead><tr><th>Status</th><th>Reason</th><th>Created</th></tr></thead>
+          <tbody>
+            {% for r in replacement_requests %}
+              <tr>
+                <td><span class="badge badge-{{ r.status }}">{{ r.status }}</span></td>
+                <td>{{ r.reason|default:"—" }}</td>
+                <td class="text-muted">{{ r.created_at }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+
+  {# Monitoring history #}
+  <section style="margin-top:32px">
+    <h2 style="margin-bottom:8px">Monitoring history</h2>
+    {% if monitorings %}
+      <ul class="timeline">
+        {% for m in monitorings %}
+          <li class="h-{{ m.status }}">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span class="badge badge-{{ m.status }}">{{ m.status }}</span>
+              <span class="text-muted" style="font-size:.85rem">Harvest: {{ m.harvest_range }}</span>
+            </div>
+            <div class="meta">by {{ m.moderator_name|default:"—" }} · {{ m.observed_at }}</div>
+            {% if m.suggestion %}<p style="margin:6px 0 0">{{ m.suggestion }}</p>{% endif %}
+            {% if m.note %}<p class="meta" style="margin:4px 0 0">Note: {{ m.note }}</p>{% endif %}
+            {% if m.photo_url %}
+              <img src="{{ m.photo_url }}" alt=""
+                   style="max-width:180px;border-radius:6px;margin-top:6px">
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-muted">No monitoring records yet for this tree.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function () {
+  const map = L.map('mini-map').setView([{{ tree.lat }}, {{ tree.lng }}], 15);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+  L.marker([{{ tree.lat }}, {{ tree.lng }}]).addTo(map)
+    .bindPopup("{{ tree.species_name|escapejs }}");
+})();
+</script>
+{% endblock %}

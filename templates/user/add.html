@@ -1,0 +1,247 @@
+{% extends 'base.html' %}
+{% block title %}Add tree — FruitTracker{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px;max-width:760px">
+  <h1>Add a tree</h1>
+  {% include 'user/_subnav.html' with active='trees' %}
+
+  {% if success %}
+    <div class="alert alert-success">Tree saved successfully.</div>
+  {% endif %}
+  {% if errors %}
+    <div class="alert alert-error">Please fix the errors below.</div>
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data" novalidate id="tree-form">
+    {% csrf_token %}
+
+    <div class="field-row">
+      <div class="form-group">
+        <label>Species</label>
+        <select name="species" id="id_species" required>
+          <option value="">— Select —</option>
+          {% for s in species_list %}
+            <option value="{{ s.id }}"
+              {% if form.species.value|stringformat:'s' == s.id|stringformat:'s' %}selected{% endif %}>
+              {{ s.name }}</option>
+          {% endfor %}
+        </select>
+        {% if form.species.errors %}
+          <ul class="errorlist">{% for e in form.species.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+
+      <div class="form-group">
+        <label>Planted date</label>
+        <input type="date" name="planted_at" id="id_planted_at"
+               value="{{ form.planted_at.value|default:'' }}">
+        {% if form.planted_at.errors %}
+          <ul class="errorlist">{% for e in form.planted_at.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Photo (optional)</label>
+      <input type="file" name="photo" id="id_photo" accept="image/*">
+      {% if form.photo.errors %}
+        <ul class="errorlist">{% for e in form.photo.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+      {% endif %}
+    </div>
+
+    <div class="form-group">
+      <label>Location</label>
+      <p class="helptext" style="margin:0 0 8px">
+        Tap the map to pick your tree's exact spot, or press the button below.
+      </p>
+      <button type="button" class="btn btn-outline btn-sm" id="btn-geo">📍 Use my location</button>
+      <div id="map-pick" class="map-pick" style="margin-top:10px"></div>
+    </div>
+
+    <div class="field-row">
+      <div class="form-group">
+        <label>Latitude</label>
+        <input type="number" step="any" name="latitude" id="id_latitude"
+               value="{{ form.latitude.value|default:'' }}" required>
+      </div>
+      <div class="form-group">
+        <label>Longitude</label>
+        <input type="number" step="any" name="longitude" id="id_longitude"
+               value="{{ form.longitude.value|default:'' }}" required>
+      </div>
+    </div>
+
+    <div id="distance-status" class="alert alert-info" style="display:none"></div>
+
+    <div class="field-row">
+      <div class="form-group">
+        <label>Province</label>
+        <input type="text" name="province" id="id_province"
+               value="{{ form.province.value|default:'' }}">
+      </div>
+      <div class="form-group">
+        <label>District</label>
+        <input type="text" name="district" id="id_district"
+               value="{{ form.district.value|default:'' }}">
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="form-group">
+        <label>Sector</label>
+        <input type="text" name="sector" id="id_sector"
+               value="{{ form.sector.value|default:'' }}">
+      </div>
+      <div class="form-group">
+        <label>Cell</label>
+        <input type="text" name="cell" id="id_cell"
+               value="{{ form.cell.value|default:'' }}">
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary" id="btn-submit">Save tree</button>
+    <a class="btn btn-outline" href="{% url 'user_trees' %}">Cancel</a>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function () {
+  const checkUrl = "{{ api_check_distance_url }}";
+  const minDist  = {{ min_distance_meters|default:4 }};
+
+  const latEl = document.getElementById('id_latitude');
+  const lngEl = document.getElementById('id_longitude');
+  const statusBox = document.getElementById('distance-status');
+  const submitBtn = document.getElementById('btn-submit');
+
+  // --- Map picker ---
+  const DEFAULT_CENTER = [-1.9441, 30.0619]; // Kigali
+  const hasInitial = latEl.value && lngEl.value;
+  const startCenter = hasInitial
+    ? [parseFloat(latEl.value), parseFloat(lngEl.value)]
+    : DEFAULT_CENTER;
+
+  const map = L.map('map-pick').setView(startCenter, hasInitial ? 16 : 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  let marker = hasInitial
+    ? L.marker(startCenter, { draggable: true }).addTo(map)
+    : null;
+
+  function setCoords(lat, lng) {
+    latEl.value = lat.toFixed(6);
+    lngEl.value = lng.toFixed(6);
+    if (!marker) {
+      marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+      marker.on('dragend', function () {
+        const p = marker.getLatLng();
+        setCoords(p.lat, p.lng);
+        checkDistance();
+      });
+    } else {
+      marker.setLatLng([lat, lng]);
+    }
+    checkDistance();
+  }
+
+  map.on('click', function (e) { setCoords(e.latlng.lat, e.latlng.lng); });
+  if (marker) {
+    marker.on('dragend', function () {
+      const p = marker.getLatLng();
+      setCoords(p.lat, p.lng);
+    });
+  }
+
+  document.getElementById('btn-geo').addEventListener('click', function () {
+    if (!navigator.geolocation) {
+      statusBox.className = 'alert alert-warning';
+      statusBox.style.display = 'block';
+      statusBox.textContent = 'Geolocation is not supported by this browser.';
+      return;
+    }
+    statusBox.className = 'alert alert-info';
+    statusBox.style.display = 'block';
+    statusBox.textContent = 'Getting your location…';
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        map.setView([pos.coords.latitude, pos.coords.longitude], 17);
+        setCoords(pos.coords.latitude, pos.coords.longitude);
+      },
+      function (err) {
+        statusBox.className = 'alert alert-error';
+        statusBox.style.display = 'block';
+        statusBox.textContent = 'Could not get location: ' + err.message;
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  });
+
+  // --- Distance check ---
+  let checkTimer = null;
+  let lastCheckAt = 0;
+
+  function showStatus(kind, text) {
+    statusBox.className = 'alert ' +
+      (kind === 'ok' ? 'alert-success' :
+       kind === 'bad' ? 'alert-error' : 'alert-warning');
+    statusBox.style.display = 'block';
+    statusBox.textContent = text;
+  }
+
+  function checkDistance() {
+    if (!latEl.value || !lngEl.value) return;
+    const now = Date.now();
+    if (now - lastCheckAt < 400) {
+      clearTimeout(checkTimer);
+      checkTimer = setTimeout(checkDistance, 400);
+      return;
+    }
+    lastCheckAt = now;
+
+    showStatus('info', 'Checking distance to nearby trees…');
+    submitBtn.disabled = true;
+
+    fetch(checkUrl + '?lat=' + encodeURIComponent(latEl.value) +
+                      '&lng=' + encodeURIComponent(lngEl.value))
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.ok) {
+          showStatus('ok',
+            '✓ Location OK. Nearest tree is ' +
+            (data.nearest_m != null ? data.nearest_m.toFixed(1) + ' m' : 'far') +
+            ' away (min ' + minDist + ' m).');
+          submitBtn.disabled = false;
+        } else {
+          showStatus('bad',
+            '✗ Too close to another tree (' +
+            (data.nearest_m != null ? data.nearest_m.toFixed(1) + ' m' : '?') +
+            '). Need at least ' + minDist + ' m.');
+          submitBtn.disabled = true;
+        }
+      })
+      .catch(function () {
+        showStatus('warn',
+          '⚠ Could not verify distance right now — you can still submit and the server will check.');
+        submitBtn.disabled = false;
+      });
+  }
+
+  // Re-check when user manually edits lat/lng
+  latEl.addEventListener('change', checkDistance);
+  lngEl.addEventListener('change', checkDistance);
+
+  if (hasInitial) checkDistance();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% block title %}Manage — Requests{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <h1>Support requests</h1>
+  {% include 'manage/_subnav.html' with active='requests' %}
+
+  <div class="grid grid-3" style="margin-bottom:20px">
+    <div class="stat"><div class="num" style="color:#1565C0">{{ counts.open }}</div><div class="label">Open</div></div>
+    <div class="stat"><div class="num" style="color:var(--color-green)">{{ counts.answered }}</div><div class="label">Answered</div></div>
+    <div class="stat"><div class="num" style="color:var(--color-muted)">{{ counts.closed }}</div><div class="label">Closed</div></div>
+  </div>
+
+  <form class="filter-form" method="get">
+    <div class="form-group">
+      <label>Status</label>
+      <select name="status">
+        <option value="">All</option>
+        <option value="open" {% if filters.status == 'open' %}selected{% endif %}>Open</option>
+        <option value="answered" {% if filters.status == 'answered' %}selected{% endif %}>Answered</option>
+        <option value="closed" {% if filters.status == 'closed' %}selected{% endif %}>Closed</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Search</label>
+      <input type="text" name="q" value="{{ filters.q|default:'' }}" placeholder="Subject, sender…">
+    </div>
+    <button class="btn btn-primary">Filter</button>
+    <a class="btn btn-outline" href="{% url 'manage_requests' %}">Reset</a>
+  </form>
+
+  {% if requests %}
+    <div class="card" style="padding:0">
+      <table class="table">
+        <thead><tr>
+          <th>From</th><th>Subject</th><th>Status</th><th>Answered by</th><th>Created</th><th></th>
+        </tr></thead>
+        <tbody>
+          {% for r in requests %}
+            <tr>
+              <td>{{ r.sender_name }}</td>
+              <td><strong>{{ r.subject }}</strong></td>
+              <td><span class="badge badge-{{ r.status }}">{{ r.status }}</span></td>
+              <td class="text-muted">{{ r.answered_by_name|default:"—" }}</td>
+              <td class="text-muted">{{ r.created_at }}</td>
+              <td class="right">
+                <a class="btn btn-outline btn-sm" href="{% url 'manage_request_detail' r.id %}">Open</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted">No requests match your filters.</p>
+  {% endif %}
+</div>
+{% endblock %}

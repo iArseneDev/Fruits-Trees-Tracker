@@ -1,0 +1,108 @@
+{% extends 'base.html' %}
+{% block title %}Manage — Analytics{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <h1>Analytics</h1>
+  {% include 'manage/_subnav.html' with active='analytics' %}
+
+  <div class="grid grid-4" style="margin-bottom:24px">
+    <div class="stat"><div class="num">{{ kpis.total_trees }}</div><div class="label">Total trees</div></div>
+    <div class="stat"><div class="num" style="color:var(--color-green)">{{ kpis.healthy }}</div><div class="label">Healthy</div></div>
+    <div class="stat"><div class="num" style="color:var(--color-orange)">{{ kpis.sick }}</div><div class="label">Sick</div></div>
+    <div class="stat"><div class="num" style="color:var(--color-danger)">{{ kpis.dead }}</div><div class="label">Dead</div></div>
+  </div>
+  <div class="grid grid-4" style="margin-bottom:24px">
+    <div class="stat"><div class="num">{{ kpis.harvesting }}</div><div class="label">Harvesting</div></div>
+    <div class="stat"><div class="num">{{ kpis.species_count }}</div><div class="label">Species</div></div>
+  </div>
+
+  <div class="grid grid-3">
+    {% if by_species %}
+      <div class="card"><h3 style="margin-top:0">By species</h3>
+        <div data-bars>
+          {% for row in by_species %}
+            <div class="bar-row" data-count="{{ row.count }}">
+              <div class="bar-label">{{ row.name }}</div>
+              <div class="bar-track"><div class="bar-fill"></div></div>
+              <div class="bar-count">{{ row.count }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+    {% if by_health %}
+      <div class="card"><h3 style="margin-top:0">By health</h3>
+        <div data-bars>
+          {% for row in by_health %}
+            <div class="bar-row" data-count="{{ row.count }}">
+              <div class="bar-label">{{ row.name }}</div>
+              <div class="bar-track"><div class="bar-fill"></div></div>
+              <div class="bar-count">{{ row.count }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+    {% if harvest_distribution %}
+      <div class="card"><h3 style="margin-top:0">Harvest distribution</h3>
+        <div data-bars>
+          {% for row in harvest_distribution %}
+            <div class="bar-row" data-count="{{ row.count }}">
+              <div class="bar-label">{{ row.name }}</div>
+              <div class="bar-track"><div class="bar-fill"></div></div>
+              <div class="bar-count">{{ row.count }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+    {% if by_province %}
+      <div class="card"><h3 style="margin-top:0">By province</h3>
+        <div data-bars>
+          {% for row in by_province %}
+            <div class="bar-row" data-count="{{ row.count }}">
+              <div class="bar-label">{{ row.name }}</div>
+              <div class="bar-track"><div class="bar-fill"></div></div>
+              <div class="bar-count">{{ row.count }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+    {% if by_district %}
+      <div class="card"><h3 style="margin-top:0">By district</h3>
+        <div data-bars>
+          {% for row in by_district %}
+            <div class="bar-row" data-count="{{ row.count }}">
+              <div class="bar-label">{{ row.name }}</div>
+              <div class="bar-track"><div class="bar-fill"></div></div>
+              <div class="bar-count">{{ row.count }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  document.querySelectorAll('[data-bars]').forEach(function (group) {
+    var rows = Array.prototype.slice.call(group.querySelectorAll('.bar-row'));
+    var max = 0;
+    rows.forEach(function (r) {
+      var c = parseInt(r.getAttribute('data-count') || '0', 10);
+      if (c > max) max = c;
+    });
+    if (!max) return;
+    rows.forEach(function (r) {
+      var c = parseInt(r.getAttribute('data-count') || '0', 10);
+      r.querySelector('.bar-fill').style.width = (c / max * 100) + '%';
+    });
+  });
+})();
+</script>
+{% endblock %}
