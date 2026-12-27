@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% block title %}Manage — Species{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+    <h1 style="margin:0">Fruit species</h1>
+    <a class="btn btn-primary" href="{% url 'species_add' %}">+ Add species</a>
+  </div>
+  {% include 'manage/_subnav.html' with active='species' %}
+
+  {% if species %}
+    <div class="card" style="padding:0;margin-bottom:24px">
+      <table class="table">
+        <thead><tr>
+          <th></th><th>Name</th><th>Description</th><th>Trees</th><th>Created</th>
+        </tr></thead>
+        <tbody>
+          {% for s in species %}
+            <tr>
+              <td>
+                {% if s.icon_url %}<img class="thumb" src="{{ s.icon_url }}" alt="">
+                {% else %}<div class="thumb" style="display:flex;align-items:center;
+                    justify-content:center;background:#F5F5F5">🌳</div>{% endif %}
+              </td>
+              <td><strong>{{ s.name }}</strong>
+                {% if s.icon %}<div class="text-muted" style="font-size:.8rem">{{ s.icon }}</div>{% endif %}
+              </td>
+              <td class="text-muted">{{ s.description|default:"—" }}</td>
+              <td>{{ s.tree_count }}</td>
+              <td class="text-muted">{{ s.created_at }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted">No species yet. Add the first one.</p>
+  {% endif %}
+
+  {# Quick-add form (also available at /m/species/add/) #}
+  {% if form %}
+    <div class="card" style="max-width:620px">
+      <h3 style="margin-top:0">Quick add species</h3>
+      <form method="post" enctype="multipart/form-data" action="{% url 'species_add' %}" novalidate>
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="form-group">
+            {{ field.label_tag }}
+            {{ field }}
+            {% if field.errors %}
+              <ul class="errorlist">{% for e in field.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% endif %}
+            {% if field.help_text %}<div class="helptext">{{ field.help_text }}</div>{% endif %}
+          </div>
+        {% endfor %}
+        <button class="btn btn-primary btn-sm">Add species</button>
+      </form>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

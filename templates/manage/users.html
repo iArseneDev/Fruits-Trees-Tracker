@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block title %}Manage — Users{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <h1>Users</h1>
+  {% include 'manage/_subnav.html' with active='users' %}
+
+  <div class="grid grid-3" style="margin-bottom:20px">
+    <div class="stat"><div class="num">{{ counts.admin }}</div><div class="label">Admins</div></div>
+    <div class="stat"><div class="num">{{ counts.moderator }}</div><div class="label">Moderators</div></div>
+    <div class="stat"><div class="num">{{ counts.user }}</div><div class="label">Users</div></div>
+  </div>
+
+  <form class="filter-form" method="get">
+    <div class="form-group">
+      <label>Role</label>
+      <select name="role">
+        <option value="">All</option>
+        <option value="admin" {% if filters.role == 'admin' %}selected{% endif %}>Admin</option>
+        <option value="moderator" {% if filters.role == 'moderator' %}selected{% endif %}>Moderator</option>
+        <option value="user" {% if filters.role == 'user' %}selected{% endif %}>User</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Search</label>
+      <input type="text" name="q" value="{{ filters.q|default:'' }}" placeholder="Name, email…">
+    </div>
+    <button class="btn btn-primary">Filter</button>
+    <a class="btn btn-outline" href="{% url 'manage_users' %}">Reset</a>
+  </form>
+
+  {% if users %}
+    <div class="card" style="padding:0">
+      <table class="table">
+        <thead><tr>
+          <th>Name</th><th>Email</th><th>Role</th><th>Type</th>
+          <th>Location</th><th>Trees</th><th>Joined</th>
+        </tr></thead>
+        <tbody>
+          {% for u in users %}
+            <tr>
+              <td><strong>{{ u.full_name|default:u.email }}</strong></td>
+              <td class="text-muted">{{ u.email }}</td>
+              <td><span class="badge badge-role-{{ u.role }}">{{ u.role }}</span></td>
+              <td>
+                {% if u.user_type %}
+                  <span class="badge badge-type-{{ u.user_type }}">{{ u.user_type }}</span>
+                {% else %}<span class="text-muted">—</span>{% endif %}
+              </td>
+              <td class="text-muted">
+                {{ u.province|default:"—" }}{% if u.district %} / {{ u.district }}{% endif %}
+              </td>
+              <td>{{ u.tree_count }}</td>
+              <td class="text-muted">{{ u.created_at }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted">No users match your filters.</p>
+  {% endif %}
+</div>
+{% endblock %}
