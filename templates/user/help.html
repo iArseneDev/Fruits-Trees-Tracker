@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block title %}Help — FruitTracker{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <h1>Help</h1>
+  {% include 'user/_subnav.html' with active='help' %}
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+    <section>
+      <h2>Frequently asked questions</h2>
+      {% if faqs %}
+        {% for f in faqs %}
+          <details class="faq">
+            <summary>{{ f.q }}</summary>
+            <p>{{ f.a }}</p>
+          </details>
+        {% endfor %}
+      {% else %}
+        <p class="text-muted">No FAQ entries yet.</p>
+      {% endif %}
+    </section>
+
+    <section>
+      <h2>Send us a question</h2>
+      {% if success %}
+        <div class="alert alert-success">Your request has been sent. We'll reply soon.</div>
+      {% endif %}
+
+      <form method="post" action="{% url 'user_request_new' %}" class="card" novalidate>
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="form-group">
+            {{ field.label_tag }}
+            {{ field }}
+            {% if field.errors %}
+              <ul class="errorlist">{% for e in field.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% endif %}
+          </div>
+        {% endfor %}
+        <button class="btn btn-primary">Send</button>
+      </form>
+
+      <h3 style="margin-top:24px">My requests</h3>
+      {% if my_requests %}
+        <div class="card" style="padding:0">
+          <table class="table">
+            <thead><tr>
+              <th>Subject</th><th>Status</th><th>Created</th><th>Answer</th>
+            </tr></thead>
+            <tbody>
+              {% for r in my_requests %}
+                <tr>
+                  <td>{{ r.subject }}</td>
+                  <td><span class="badge badge-{{ r.status }}">{{ r.status }}</span></td>
+                  <td class="text-muted">{{ r.created_at }}</td>
+                  <td>{{ r.answer|default:"—" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-muted">You haven't sent any requests yet.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

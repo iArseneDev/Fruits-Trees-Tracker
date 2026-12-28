@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% block title %}My trees — FruitTracker{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px">
+  <div style="display:flex;justify-content:space-between;align-items:center;
+              flex-wrap:wrap;gap:10px">
+    <h1 style="margin:0">My trees</h1>
+    <a class="btn btn-primary" href="{% url 'tree_add' %}">+ Add tree</a>
+  </div>
+  {% include 'user/_subnav.html' with active='trees' %}
+
+  <form class="filter-form" method="get">
+    <div class="form-group">
+      <label>Species</label>
+      <select name="species_id">
+        <option value="">All</option>
+        {% for s in species_list %}
+          <option value="{{ s.id }}"
+            {% if filters.species_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Health</label>
+      <select name="health">
+        <option value="">All</option>
+        <option value="healthy" {% if filters.health == 'healthy' %}selected{% endif %}>Healthy</option>
+        <option value="sick"    {% if filters.health == 'sick' %}selected{% endif %}>Sick</option>
+        <option value="dead"    {% if filters.health == 'dead' %}selected{% endif %}>Dead</option>
+        <option value="unknown" {% if filters.health == 'unknown' %}selected{% endif %}>Unknown</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Search</label>
+      <input type="text" name="q" value="{{ filters.q|default:'' }}" placeholder="Species, district…">
+    </div>
+    <button class="btn btn-primary">Filter</button>
+    <a class="btn btn-outline" href="{% url 'user_trees' %}">Reset</a>
+  </form>
+
+  <p class="text-muted" style="font-size:.9rem">{{ pagination.total }} tree(s)</p>
+
+  {% if trees %}
+    <div class="card" style="padding:0">
+      <table class="table">
+        <thead><tr>
+          <th></th><th>Species</th><th>Health</th><th>Harvest</th>
+          <th>Location</th><th>Planted</th><th></th>
+        </tr></thead>
+        <tbody>
+          {% for t in trees %}
+            <tr>
+              <td>
+                {% if t.photo_url %}<img class="thumb" src="{{ t.photo_url }}" alt="">
+                {% else %}<div class="thumb" style="display:flex;align-items:center;
+                    justify-content:center;background:#F5F5F5">🌳</div>{% endif %}
+              </td>
+              <td><strong>{{ t.species_name }}</strong></td>
+              <td>
+                <span class="badge badge-{{ t.health_status }}">{{ t.health_status }}</span>
+                {% if t.is_dead %}<span class="badge badge-dead">dead</span>{% endif %}
+              </td>
+              <td>{{ t.harvest_range }}</td>
+              <td class="text-muted">
+                {{ t.district|default:"—" }}{% if t.sector %} / {{ t.sector }}{% endif %}
+              </td>
+              <td class="text-muted">{{ t.planted_at|default:"—" }}</td>
+              <td class="right">
+                <a class="btn btn-outline btn-sm" href="{% url 'tree_detail' t.id %}">View</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if pagination.num_pages > 1 %}
+      <nav class="pagination">
+        {% if pagination.page > 1 %}
+          <a class="btn btn-outline btn-sm"
+             href="?page={{ pagination.page|add:'-1' }}&species_id={{ filters.species_id|default_if_none:'' }}&health={{ filters.health|default_if_none:'' }}&q={{ filters.q|default_if_none:'' }}">← Prev</a>
+        {% endif %}
+        <span class="text-muted">Page {{ pagination.page }} of {{ pagination.num_pages }}</span>
+        {% if pagination.page < pagination.num_pages %}
+          <a class="btn btn-outline btn-sm"
+             href="?page={{ pagination.page|add:'1' }}&species_id={{ filters.species_id|default_if_none:'' }}&health={{ filters.health|default_if_none:'' }}&q={{ filters.q|default_if_none:'' }}">Next →</a>
+        {% endif %}
+      </nav>
+    {% endif %}
+  {% else %}
+    <p class="text-muted">No trees match your filters.</p>
+  {% endif %}
+</div>
+{% endblock %}

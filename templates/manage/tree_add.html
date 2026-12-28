@@ -1,0 +1,187 @@
+{% extends 'base.html' %}
+{% block title %}Record tree — Manage{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+{% endblock %}
+
+{% block content %}
+<div class="container" style="padding:20px 16px;max-width:760px">
+  <h1>Record a tree</h1>
+  {% include 'manage/_subnav.html' with active='trees' %}
+
+  {% if success %}<div class="alert alert-success">Tree saved.</div>{% endif %}
+  {% if errors %}<div class="alert alert-error">Please fix the errors below.</div>{% endif %}
+
+  <form method="post" enctype="multipart/form-data" novalidate id="tree-form">
+    {% csrf_token %}
+
+    <div class="form-group">
+      <label>Owner</label>
+      {# BACKEND NOTE: contract §5.6 doesn't list `owner` on TreeForm for /u/tree_add,
+         but /m/trees/add/ is for a moderator recording on someone else's behalf.
+         If `owner` is a field on the manage form it'll appear in `form.owner`;
+         otherwise backend must auto-set owner=request.user and ignore this block. #}
+      {% if form.owner %}{{ form.owner }}{% else %}
+        <p class="helptext">Owner defaults to you.</p>{% endif %}
+    </div>
+
+    <div class="field-row">
+      <div class="form-group">
+        <label>Species</label>
+        <select name="species" id="id_species" required>
+          <option value="">— Select —</option>
+          {% for s in species_list %}
+            <option value="{{ s.id }}"
+              {% if form.species.value|stringformat:'s' == s.id|stringformat:'s' %}selected{% endif %}>
+              {{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Planted date</label>
+        <input type="date" name="planted_at" id="id_planted_at"
+               value="{{ form.planted_at.value|default:'' }}">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Photo (optional)</label>
+      <input type="file" name="photo" id="id_photo" accept="image/*">
+    </div>
+
+    <div class="form-group">
+      <label>Location</label>
+      <p class="helptext" style="margin:0 0 8px">Tap the map to pick the tree's exact spot.</p>
+      <button type="button" class="btn btn-outline btn-sm" id="btn-geo">📍 Use my location</button>
+      <div id="map-pick" class="map-pick" style="margin-top:10px"></div>
+    </div>
+
+    <div class="field-row">
+      <div class="form-group">
+        <label>Latitude</label>
+        <input type="number" step="any" name="latitude" id="id_latitude"
+               value="{{ form.latitude.value|default:'' }}" required>
+      </div>
+      <div class="form-group">
+        <label>Longitude</label>
+        <input type="number" step="any" name="longitude" id="id_longitude"
+               value="{{ form.longitude.value|default:'' }}" required>
+      </div>
+    </div>
+
+    <div id="distance-status" class="alert alert-info" style="display:none"></div>
+
+    <div class="field-row">
+      <div class="form-group"><label>Province</label>
+        <input type="text" name="province" value="{{ form.province.value|default:'' }}"></div>
+      <div class="form-group"><label>District</label>
+        <input type="text" name="district" value="{{ form.district.value|default:'' }}"></div>
+    </div>
+    <div class="field-row">
+      <div class="form-group"><label>Sector</label>
+        <input type="text" name="sector" value="{{ form.sector.value|default:'' }}"></div>
+      <div class="form-group"><label>Cell</label>
+        <input type="text" name="cell" value="{{ form.cell.value|default:'' }}"></div>
+    </div>
+
+    <button type="submit" class="btn btn-primary" id="btn-submit">Save tree</button>
+    <a class="btn btn-outline" href="{% url 'manage_trees' %}">Cancel</a>
+  </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(function () {
+  const checkUrl = "{{ api_check_distance_url }}";
+  const minDist  = {{ min_distance_meters|default:4 }};
+  const latEl = document.getElementById('id_latitude');
+  const lngEl = document.getElementById('id_longitude');
+  const statusBox = document.getElementById('distance-status');
+  const submitBtn = document.getElementById('btn-submit');
+
+  const hasInitial = latEl.value && lngEl.value;
+  const startCenter = hasInitial
+    ? [parseFloat(latEl.value), parseFloat(lngEl.value)]
+    : [-1.9441, 30.0619];
+
+  const map = L.map('map-pick').setView(startCenter, hasInitial ? 16 : 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  let marker = hasInitial ? L.marker(startCenter, { draggable: true }).addTo(map) : null;
+
+  function setCoords(lat, lng) {
+    latEl.value = lat.toFixed(6);
+    lngEl.value = lng.toFixed(6);
+    if (!marker) {
+      marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+      marker.on('dragend', function () {
+        const p = marker.getLatLng(); setCoords(p.lat, p.lng);
+      });
+    } else { marker.setLatLng([lat, lng]); }
+    checkDistance();
+  }
+
+  map.on('click', function (e) { setCoords(e.latlng.lat, e.latlng.lng); });
+  if (marker) marker.on('dragend', function () {
+    const p = marker.getLatLng(); setCoords(p.lat, p.lng);
+  });
+
+  document.getElementById('btn-geo').addEventListener('click', function () {
+    if (!navigator.geolocation) {
+      statusBox.className = 'alert alert-warning'; statusBox.style.display = 'block';
+      statusBox.textContent = 'Geolocation not supported.'; return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        map.setView([pos.coords.latitude, pos.coords.longitude], 17);
+        setCoords(pos.coords.latitude, pos.coords.longitude);
+      },
+      function (err) {
+        statusBox.className = 'alert alert-error'; statusBox.style.display = 'block';
+        statusBox.textContent = 'Could not get location: ' + err.message;
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  });
+
+  function showStatus(kind, text) {
+    statusBox.className = 'alert ' + (kind === 'ok' ? 'alert-success' : kind === 'bad' ? 'alert-error' : 'alert-warning');
+    statusBox.style.display = 'block'; statusBox.textContent = text;
+  }
+
+  function checkDistance() {
+    if (!latEl.value || !lngEl.value) return;
+    showStatus('info', 'Checking distance…'); submitBtn.disabled = true;
+    fetch(checkUrl + '?lat=' + encodeURIComponent(latEl.value) +
+                    '&lng=' + encodeURIComponent(lngEl.value))
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.ok) {
+          showStatus('ok', '✓ Location OK. Nearest tree: ' +
+            (data.nearest_m != null ? data.nearest_m.toFixed(1) + ' m' : 'far') +
+            ' (min ' + minDist + ' m).');
+          submitBtn.disabled = false;
+        } else {
+          showStatus('bad', '✗ Too close to another tree (' +
+            (data.nearest_m != null ? data.nearest_m.toFixed(1) + ' m' : '?') + ').');
+          submitBtn.disabled = true;
+        }
+      })
+      .catch(function () {
+        showStatus('warn', '⚠ Distance check failed — you may still submit.');
+        submitBtn.disabled = false;
+      });
+  }
+  latEl.addEventListener('change', checkDistance);
+  lngEl.addEventListener('change', checkDistance);
+  if (hasInitial) checkDistance();
+})();
+</script>
+{% endblock %}
